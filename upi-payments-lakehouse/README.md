@@ -1,0 +1,43 @@
+# UPI Payments Lakehouse
+
+A learning project: an incremental data pipeline on Databricks using only PySpark and Delta Lake.
+All data is synthetic. Cloud services (S3, IAM) are a later extension.
+
+## Status
+- [x] Phase 1: setup and data generator
+- [ ] Phase 2: Bronze (Auto Loader, Delta Lake, schema evolution)
+- [ ] Phase 3: Silver (validation, deduplication, quarantine, joins)
+- [ ] Phase 4: Gold (star schema, SCD2, fraud rules, Parquet/CSV exports)
+- [ ] Phase 5: Spark performance lab (skew, AQE, partitioning, Spark UI)
+- [ ] Phase 6: orchestration, testing, CI/CD, documentation
+
+## Formats
+| Data | Source format | Target format |
+|---|---|---|
+| transactions | CSV (batches) | Bronze/Silver Delta, Gold fact exported as partitioned Parquet |
+| customers | CSV (daily snapshot) | Silver Delta, SCD2 dimension |
+| merchants | Parquet (daily snapshot) | Silver Delta, SCD2 dimension |
+| settlements | Parquet (daily) | Reconciliation table, exported as Parquet |
+| fraud and daily reports | Gold tables | CSV export for business users |
+
+## Built-in problems
+Duplicates, null keys, negative amounts, unknown merchants, late events, a new column from day 3,
+changing customer and merchant attributes, unsettled payments, and skewed traffic (a few hot merchants).
+
+## Spark topic coverage
+| Topic | Where it is practised |
+|---|---|
+| Architecture, driver and executors | Phase 5: explain a real run in the Spark UI |
+| DataFrame API, transformations, lazy evaluation | Phases 2 to 4; compare `explain()` before and after actions |
+| Jobs, stages, tasks | Phase 5: map each Spark UI stage to a line of code |
+| Shuffle | Joins, `groupBy` and `distinct` in Silver and Gold; measure shuffle read/write |
+| repartition vs coalesce | Phase 5: output file sizes when writing Parquet and Delta |
+| Joins and broadcast joins | Transactions with merchants (broadcast) and with settlements (sort-merge) |
+| Data skew | Hot merchants: observe a slow task, fix with salting and AQE |
+| AQE | Phase 5: AQE on vs off, skew join and partition coalescing |
+
+## Run
+1. Run `notebooks/00_setup.py`.
+2. Run `notebooks/01_generate_data.py` with `run_date` = 2026-01-01, then 2026-01-02 and 2026-01-03.
+
+Tests: `python -m unittest discover tests`
