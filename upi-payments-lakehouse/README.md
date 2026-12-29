@@ -7,7 +7,7 @@ All data is synthetic. Cloud services (S3, IAM) are a later extension.
 - [x] Phase 1: setup and data generator
 - [x] Phase 2: Bronze (Auto Loader, Delta Lake, schema evolution)
 - [x] Phase 3: Silver (typing, deduplication, validation, quarantine, broadcast join)
-- [ ] Phase 4: Gold (star schema, SCD2, fraud rules, Parquet/CSV exports)
+- [x] Phase 4: Gold (star schema, SCD2, fraud rules, reconciliation, Parquet/CSV exports)
 - [ ] Phase 5: Spark performance lab (skew, AQE, partitioning, Spark UI; runs locally and on Databricks)
 - [ ] Phase 6: orchestration, testing, CI/CD, documentation
 
@@ -49,6 +49,19 @@ Duplicates (same `txn_id`) are removed first, keeping the latest ingested copy. 
 `quarantine_transactions`, and each run records counts in `dq_run_metrics`. Writes use MERGE on the business key.
 Known limitation: a quarantined row is not re-evaluated automatically if missing reference data arrives later.
 
+## Gold tables
+| Table | Purpose |
+|---|---|
+| `gold_dim_customer`, `gold_dim_merchant` | SCD Type 2 dimensions, built from the Silver snapshot history |
+| `gold_dim_date` | Calendar dimension |
+| `gold_fact_transactions` | One row per valid transaction, linked to the dimension versions valid on the event date |
+| `gold_merchant_daily` | Daily merchant KPIs: transactions, success rate, GMV, average ticket |
+| `gold_fraud_alerts` | Velocity rule (5+ payments in 10 minutes) and high-value rule (10,000 or more) |
+| `gold_reconciliation`, `gold_recon_summary` | Successful payments compared with the bank settlement file |
+
+Exports go to the `exports` volume: the fact table as Parquet partitioned by `event_date`, and the
+merchant, reconciliation and fraud reports as CSV.
+
 ## Serverless constraints
 Databricks Free Edition is serverless-only. There the Spark UI is replaced by the query profile,
 RDD APIs and `sparkContext` are unavailable, and only a few Spark settings can be changed
@@ -61,5 +74,6 @@ the query profile on Databricks.
 2. Run `notebooks/01_generate_data.py` with `run_date` = 2026-01-01, then 2026-01-02 and 2026-01-03.
 3. Run `notebooks/02_bronze_ingest.py` after each generator run. Use `99_reset_bronze.py` to start Bronze over.
 4. Run `notebooks/03_silver_transform.py`. Use `98_reset_silver.py` to rebuild Silver.
+5. Run `notebooks/04_gold_build.py`. Use `97_reset_gold.py` to rebuild Gold.
 
 Tests: `python -m unittest discover tests`

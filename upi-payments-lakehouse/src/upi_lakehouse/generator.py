@@ -88,6 +88,29 @@ def transactions(cfg: Config, run_date: date, batch: int) -> list[dict]:
     return rows
 
 
+def fraud_burst(cfg: Config, run_date: date) -> list[dict]:
+    """A few customers make 6-8 quick payments within 4 minutes (for the velocity rule)."""
+    day = _day_number(cfg, run_date)
+    rng = random.Random(f"{cfg.seed}-fraud-{run_date}")
+    midnight = datetime.combine(run_date, time())
+    rows = []
+    for c in rng.sample(range(1, cfg.n_customers + 1), cfg.n_fraud_customers):
+        start = midnight + timedelta(seconds=rng.randrange(3600, 82800))
+        for _ in range(rng.randint(6, 8)):
+            row = {
+                "txn_id": f"T{run_date:%Y%m%d}-99-{len(rows):06d}",
+                "customer_id": f"C{c:05d}",
+                "merchant_id": f"M{rng.randint(cfg.hot_merchants + 1, cfg.n_merchants):04d}",
+                "amount": round(rng.uniform(2000, 9000), 2),
+                "status": "SUCCESS",
+                "event_time": (start + timedelta(seconds=rng.randrange(240))).isoformat() + "+05:30",
+            }
+            if day >= 2:
+                row["device_type"] = rng.choice(["android", "ios"])
+            rows.append(row)
+    return rows
+
+
 def settlements(cfg: Config, run_date: date, txns: list[dict]) -> list[dict]:
     """Bank settlement file (Parquet source). Used later for a large-to-large join.
 
@@ -126,7 +149,8 @@ def _write_parquet(path: Path, rows: list[dict]) -> None:
 def write_day(cfg: Config, root: str, run_date: date, batches: int = 3) -> list[str]:
     """Write one day of source files under root and return their paths.
 
-    customers -> CSV, merchants -> Parquet, transactions -> CSV (several batches),
+    customers -> CSV, merchants -> Parquet, transactions -> CSV (several batches plus a
+    small fraud-burst file), 
     settlements -> Parquet.
     """
     base, stamp, written = Path(root), f"{run_date:%Y%m%d}", []
@@ -143,6 +167,11 @@ def write_day(cfg: Config, root: str, run_date: date, batches: int = 3) -> list[
         all_txns += rows
         path = base / "transactions" / f"txn_{stamp}_{batch:02d}.csv"
         _write_csv(path, rows); written.append(str(path))
+
+    fraud = fraud_burst(cfg, run_date)
+    all_txns += fraud
+    path = base / "transactions" / f"txn_{stamp}_99.csv"
+    _write_csv(path, fraud); written.append(str(path))
 
     path = base / "settlements" / f"settlements_{stamp}.parquet"
     _write_parquet(path, settlements(cfg, run_date, all_txns)); written.append(str(path))

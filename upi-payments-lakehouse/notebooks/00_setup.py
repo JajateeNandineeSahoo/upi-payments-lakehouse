@@ -10,4 +10,5 @@ from upi_lakehouse.config import Config
 cfg = Config()
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {cfg.catalog}.{cfg.schema}")
 spark.sql(f"CREATE VOLUME IF NOT EXISTS {cfg.catalog}.{cfg.schema}.{cfg.volume}")
-print(cfg.landing_path)
+spark.sql(f"CREATE VOLUME IF NOT EXISTS {cfg.catalog}.{cfg.schema}.{cfg.export_volume}")
+print(cfg.landing_path, cfg.export_path)

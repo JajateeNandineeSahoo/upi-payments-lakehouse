@@ -41,6 +41,17 @@ class GeneratorTest(unittest.TestCase):
         self.assertTrue({r["txn_id"] for r in s} <= ids)
         self.assertLess(len(s), len(ids))
 
+    def test_fraud_burst_is_quick_and_repeated(self):
+        from datetime import datetime
+        rows = g.fraud_burst(CFG, date(2026, 1, 1))
+        by_customer = {}
+        for r in rows:
+            by_customer.setdefault(r["customer_id"], []).append(datetime.fromisoformat(r["event_time"]))
+        self.assertEqual(len(by_customer), CFG.n_fraud_customers)
+        for times in by_customer.values():
+            self.assertGreaterEqual(len(times), 6)
+            self.assertLessEqual((max(times) - min(times)).total_seconds(), 240)
+
     def test_customers_change_between_days(self):
         a = g.customers(CFG, date(2026, 1, 1))
         b = g.customers(CFG, date(2026, 1, 2))
@@ -50,9 +61,9 @@ class GeneratorTest(unittest.TestCase):
     def test_write_day(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = g.write_day(CFG, tmp, date(2026, 1, 1))
-            self.assertEqual(len(paths), 6)
+            self.assertEqual(len(paths), 7)
             self.assertEqual(sum(p.endswith(".parquet") for p in paths), 2)
-            self.assertEqual(sum(p.endswith(".csv") for p in paths), 4)
+            self.assertEqual(sum(p.endswith(".csv") for p in paths), 5)
 
 
 if __name__ == "__main__":
