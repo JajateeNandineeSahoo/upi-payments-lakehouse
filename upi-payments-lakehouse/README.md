@@ -6,7 +6,7 @@ All data is synthetic. Cloud services (S3, IAM) are a later extension.
 ## Status
 - [x] Phase 1: setup and data generator
 - [x] Phase 2: Bronze (Auto Loader, Delta Lake, schema evolution)
-- [ ] Phase 3: Silver (validation, deduplication, quarantine, joins)
+- [x] Phase 3: Silver (typing, deduplication, validation, quarantine, broadcast join)
 - [ ] Phase 4: Gold (star schema, SCD2, fraud rules, Parquet/CSV exports)
 - [ ] Phase 5: Spark performance lab (skew, AQE, partitioning, Spark UI; runs locally and on Databricks)
 - [ ] Phase 6: orchestration, testing, CI/CD, documentation
@@ -36,6 +36,19 @@ changing customer and merchant attributes, unsettled payments, and skewed traffi
 | Data skew | Hot merchants: observe a slow task, fix with salting and AQE |
 | AQE | Phase 5: AQE on vs off, skew join and partition coalescing |
 
+## Silver rules
+| Rule | Rejected rows get reason |
+|---|---|
+| customer_id present | `missing_customer_id` |
+| amount is a number and > 0 | `invalid_amount` |
+| event_time parses | `invalid_event_time` |
+| status is SUCCESS, FAILED or PENDING | `invalid_status` |
+| merchant exists in merchants | `unknown_merchant` |
+
+Duplicates (same `txn_id`) are removed first, keeping the latest ingested copy. Rejected rows are written to
+`quarantine_transactions`, and each run records counts in `dq_run_metrics`. Writes use MERGE on the business key.
+Known limitation: a quarantined row is not re-evaluated automatically if missing reference data arrives later.
+
 ## Serverless constraints
 Databricks Free Edition is serverless-only. There the Spark UI is replaced by the query profile,
 RDD APIs and `sparkContext` are unavailable, and only a few Spark settings can be changed
@@ -47,5 +60,6 @@ the query profile on Databricks.
 1. Run `notebooks/00_setup.py`.
 2. Run `notebooks/01_generate_data.py` with `run_date` = 2026-01-01, then 2026-01-02 and 2026-01-03.
 3. Run `notebooks/02_bronze_ingest.py` after each generator run. Use `99_reset_bronze.py` to start Bronze over.
+4. Run `notebooks/03_silver_transform.py`. Use `98_reset_silver.py` to rebuild Silver.
 
 Tests: `python -m unittest discover tests`
